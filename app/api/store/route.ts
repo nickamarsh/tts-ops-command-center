@@ -1,4 +1,5 @@
 import { InputError, store } from '../../../lib/db';
+import { isProvider, syncProvider, SyncError, testProvider } from '../../../lib/sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,11 +40,20 @@ export async function POST(request: Request) {
       case 'save': result = db.saveManual(input.entry); break;
       case 'import': result = db.importBatch(input.source,input.entries); break;
       case 'retry': result = db.retry(input.id); break;
+      case 'sync':
+      case 'test-connection': {
+        if (!isProvider(input.source)) throw new InputError('Choose a supported sync source.');
+        result = input.action === 'sync'
+          ? await syncProvider(db,input.source)
+          : { records: await testProvider(input.source) };
+        break;
+      }
       case 'convert': result = db.convert(input.id); break;
       default: throw new InputError('Unknown operation.');
     }
     return Response.json({result,...db.state()});
   } catch (error) {
+    if (error instanceof SyncError) return Response.json({error:error.message},{status:502});
     if (error instanceof InputError || error instanceof SyntaxError) return Response.json({error:error instanceof InputError ? error.message : 'Invalid JSON.'},{status:400});
     console.error('Local database operation failed:',error instanceof Error ? error.name : 'Unknown error');
     return Response.json({error:'The local operation failed.'},{status:500});

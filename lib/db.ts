@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS audit (
  id INTEGER PRIMARY KEY, action TEXT NOT NULL, entry_id TEXT NOT NULL REFERENCES entry(id),
  as_of TEXT NOT NULL, before_json TEXT, after_json TEXT NOT NULL
 );
-PRAGMA user_version = 1;
 `;
 
 function clean(value: unknown, max = 10000) {
@@ -73,7 +72,13 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
   if (path !== ':memory:') mkdirSync(dirname(path), {recursive:true,mode:0o700});
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
-  db.exec(schema);
+  transactional(() => {
+    db.exec(schema);
+    const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
+    if (version < 2) {
+      db.exec("ALTER TABLE sync_run ADD COLUMN method TEXT NOT NULL DEFAULT 'Import'; PRAGMA user_version = 2;");
+    }
+  });
   const seed = db.prepare('INSERT OR IGNORE INTO workspace VALUES (?,?)');
   for (const brand of brands) seed.run(brand.id,brand.name);
   const get = (id: string) => {
@@ -177,11 +182,15 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
       return result;
     });
   }
-  function importBatch(sourceInput: unknown, entries: EntryInput[]) {
+  function recordSyncFailure(source: string, startedAt: string, error: string) {
+    db.prepare("INSERT INTO sync_run(id,source,status,startedAt,finishedAt,error,method) VALUES (?,?,'Failed',?,?,?,'Sync')")
+      .run(randomUUID(),source,startedAt,new Date().toISOString(),error);
+  }
+  function importBatch(sourceInput: unknown, entries: EntryInput[], sync?: { startedAt: string }) {
     const source = clean(sourceInput,100);
-    if (!source || !Array.isArray(entries) || !entries.length || entries.length>2000) throw new InputError('Choose a source and provide 1–2,000 records.');
+    if (!source || !Array.isArray(entries) || (!sync && !entries.length) || entries.length>2000) throw new InputError('Choose a source and provide 1–2,000 records.');
     const id = randomUUID();
-    const started = new Date().toISOString();
+    const started = sync?.startedAt ?? new Date().toISOString();
     try {
       return transactional(()=>{
         const seen = new Set<string>();
@@ -197,6 +206,13 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
           if (previous) {
             const priorPayload = JSON.parse(String(prior?.payload));
             if (Date.parse(input.asOf ?? '') < Date.parse(priorPayload.asOf ?? '')) continue;
+            if (sync && priorPayload.mode === 'Live' &&
+                JSON.stringify({...input,sourceName:source,asOf:priorPayload.asOf}) === prior?.payload) {
+              // Advance the source watermark so an older in-flight run cannot replace this observation.
+              db.prepare('UPDATE source_record SET payload=?,imported_at=? WHERE source=? AND external_id=?')
+                .run(payload,new Date().toISOString(),source,key);
+              continue;
+            }
           }
           // Validate an overridden record against its latest source while preserving the local entry.
           db.exec('SAVEPOINT incoming');
@@ -209,12 +225,13 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
           db.prepare('INSERT INTO source_observation VALUES (?,?,?,?)').run(source,key,payload,new Date().toISOString());
           count++;
         }
-        db.prepare("INSERT INTO sync_run(id,source,status,startedAt,finishedAt,count) VALUES (?,?,'Completed',?,?,?)").run(id,source,started,new Date().toISOString(),count);
+        db.prepare("INSERT INTO sync_run(id,source,status,startedAt,finishedAt,count,method) VALUES (?,?,'Completed',?,?,?,?)").run(id,source,started,new Date().toISOString(),count,sync ? 'Sync' : 'Import');
         return count;
       });
     } catch (error) {
       const message = error instanceof InputError ? error.message : 'The batch could not be saved.';
-      db.prepare("INSERT INTO sync_run(id,source,status,startedAt,finishedAt,error,batch) VALUES (?,?,'Failed',?,?,?,?)")
+      if (sync) recordSyncFailure(source,started,message);
+      else db.prepare("INSERT INTO sync_run(id,source,status,startedAt,finishedAt,error,batch) VALUES (?,?,'Failed',?,?,?,?)")
         .run(id,source,started,new Date().toISOString(),message,JSON.stringify(entries));
       throw error;
     }
@@ -233,16 +250,16 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
     });
   }
   return {
-    saveManual, importBatch, convert,
+    saveManual, importBatch, convert, recordSyncFailure,
     retry(id: string) {
-      const run = db.prepare("SELECT source,batch FROM sync_run WHERE id=? AND status='Failed'").get(id);
+      const run = db.prepare("SELECT source,batch FROM sync_run WHERE id=? AND status='Failed' AND method='Import'").get(id);
       if (!run?.batch) throw new InputError('This import is unavailable for retry.');
       return importBatch(run.source,JSON.parse(String(run.batch)));
     },
     state() {
       return {
         entries:(db.prepare('SELECT * FROM entry ORDER BY updatedAt DESC').all() as unknown as Row[]).map(decode),
-        runs:db.prepare('SELECT id,source,status,startedAt,finishedAt,count,error FROM sync_run ORDER BY startedAt DESC, rowid DESC LIMIT 100').all().map(row=>({...row})) as unknown as Sync[],
+        runs:db.prepare('SELECT id,source,status,startedAt,finishedAt,count,error,method FROM sync_run ORDER BY startedAt DESC, rowid DESC LIMIT 100').all().map(row=>({...row})) as unknown as Sync[],
       };
     },
     close:()=>db.close(),
