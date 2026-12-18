@@ -211,7 +211,7 @@ export default function Workspace({initial}:{initial:Data}) {
           </div>
           <div className="panel portfolio-panel">
             <div className="panel-header"><div><h2>{filters.scope==='all'?'Brand workspaces':'Workspace activity'}</h2><p>{filters.scope==='all'?'Performance coverage and work in progress':'Open work and reporting coverage'}</p></div><button className="secondary compact" onClick={()=>go('tasks')}>View tasks <ArrowRight size={15}/></button></div>
-            <div className="table-scroll"><table><thead><tr><th>Workspace</th><th>Shop GMV</th><th>Samples shipped</th><th>Open tasks</th><th>Data coverage</th><th><span className="sr-only">Open</span></th></tr></thead><tbody>
+            <div className="table-scroll"><table><thead><tr><th>Workspace</th><th>Shop GMV</th><th>Samples shipped</th><th>Open tasks</th><th>Data coverage</th><th aria-label="Open workspace"/></tr></thead><tbody>
               {brands.filter(b=>filters.scope==='all'||b.id===filters.scope).map(b=>{
                 const snapshots=usable.filter(e=>e.brand===b.id);
                 const tasks=working.filter(e=>e.brand===b.id);

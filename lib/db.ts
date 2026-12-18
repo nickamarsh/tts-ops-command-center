@@ -242,7 +242,7 @@ export function createStore(path = process.env.TTS_OPS_DB || resolve('data','com
     state() {
       return {
         entries:(db.prepare('SELECT * FROM entry ORDER BY updatedAt DESC').all() as unknown as Row[]).map(decode),
-        runs:db.prepare('SELECT id,source,status,startedAt,finishedAt,count,error FROM sync_run ORDER BY startedAt DESC LIMIT 100').all() as unknown as Sync[],
+        runs:db.prepare('SELECT id,source,status,startedAt,finishedAt,count,error FROM sync_run ORDER BY startedAt DESC, rowid DESC LIMIT 100').all().map(row=>({...row})) as unknown as Sync[],
       };
     },
     close:()=>db.close(),

@@ -34,6 +34,7 @@ test('failed batches roll back entries and remain visible in sync history',()=>{
     assert.throws(()=>db.importBatch('Fixture',[snapshot,{...snapshot,externalId:'invalid',brand:'unknown'}]),InputError);
     assert.equal(db.state().entries.length,0);
     assert.equal(db.state().runs[0].status,'Failed');
+    assert.equal(Object.getPrototypeOf(db.state().runs[0]),Object.prototype);
     assert.throws(()=>db.retry(db.state().runs[0].id),InputError);
     assert.equal(db.state().runs.length,2);
   }finally{db.close();}
