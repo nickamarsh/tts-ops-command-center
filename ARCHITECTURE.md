@@ -11,8 +11,9 @@ The first release uses Next.js App Router, TypeScript, plain CSS, and Node 24 SQ
 | `lib/db.ts` | SQLite transactions, validation, batch intake, deduplication, task recurrence, local overrides, history |
 | `lib/model.ts` | Record types, workspace keys, form fields, Eastern reporting-date helpers |
 | `scripts/import.ts` | Local job or manual intake of authorized source-linked exports |
+| `lib/sync.ts` and `scripts/sync.ts` | Shared read-only provider collection for the Integrations page and the local CLI |
 
-Connector calls live outside the app runtime. A Codex operator can validate permission and metric definitions, then supply structured records. A future provider adapter can return the same input contract. The SQLite transaction layer is the migration boundary for PostgreSQL.
+ChatGPT connector calls run outside the app. The server and CLI can also pull Ritual shop stats from Cruva and Brand Rules from the Operations Hub using app-specific credentials. Both paths use the same SQLite intake for source history, deduplication, and overrides. The SQLite transaction layer is the migration boundary for PostgreSQL.
 
 ## Security and permissions
 

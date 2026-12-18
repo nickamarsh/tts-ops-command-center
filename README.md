@@ -48,7 +48,7 @@ Import all subsequent versions with the same source name and stable ID. An older
 
 ## Backup and restore
 
-Quit the server and any import process before backing up or restoring the database. Keep a private copy of the entire data directory, including SQLite WAL and SHM files if still present, or take a live snapshot with SQLite’s backup command. Restore to a new path and point `TTS_OPS_DB` at it to verify the copy before replacing the working database. SQLite paths are relative to the checkout unless an absolute path is supplied. Schema setup currently creates version 1 on open.
+Quit the server and any import process before backing up or restoring the database. Keep a private copy of the entire data directory, including SQLite WAL and SHM files if still present, or take a live snapshot with SQLite’s backup command. Restore to a new path and point `TTS_OPS_DB` at it to verify the copy before replacing the working database. SQLite paths are relative to the checkout unless an absolute path is supplied. Opening a database applies any pending schema migrations.
 
 See [Architecture](ARCHITECTURE.md), [Integration audit](INTEGRATIONS.md), [Data model](DATA_MODEL.md), [Automation plan](AUTOMATIONS.md), and [Implementation plan](IMPLEMENTATION_PLAN.md).
 
