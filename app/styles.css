@@ -176,3 +176,5 @@ textarea{resize:vertical}
 .finance-summary{margin-bottom:15px}
 .finance-summary .progress-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:580px){.finance-summary .progress-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.provider-actions{display:flex;gap:6px;white-space:nowrap}

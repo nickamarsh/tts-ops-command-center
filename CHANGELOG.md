@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added read-only sync for Ritual shop stats in Cruva and the Operations Hub Brand Rules tab, with connection tests and sync history.
+
 ## 0.1.0
 
 - Added a local Next.js workspace with SQLite, a portfolio, six workspaces, editable operations records, and global search.

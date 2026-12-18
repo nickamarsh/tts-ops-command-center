@@ -45,7 +45,7 @@ export type Entry = {
   createdAt: string; updatedAt: string; overridden: boolean; extra: Extra;
 };
 export type EntryInput = Partial<Omit<Entry,'createdAt'|'updatedAt'|'overridden'>> & Pick<Entry,'kind'|'brand'|'title'> & {externalId?:string};
-export type Sync = { id: string; source: string; status: string; startedAt: string; finishedAt: string; count: number; error: string };
+export type Sync = { id: string; source: string; status: string; startedAt: string; finishedAt: string; count: number; error: string; method: 'Import'|'Sync' };
 export const platforms = [
   ['Operations Hub','Google Sheets'],['Google Drive','Documents'],['Cruva','Ritual'],['Euka','Affiliate & creator programs'],
   ['TikTok Shop','Shop actuals'],['TikTok Ads Manager','Campaign actuals'],['TikTok Business Center','Account access'],

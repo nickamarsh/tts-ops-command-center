@@ -8,7 +8,10 @@ import {
 } from 'lucide-react';
 import { brands, easternDate, platforms, priorities, resources, sections, shiftDate, statuses, sum, type Entry, type EntryInput, type Kind, type Sync } from '../lib/model';
 
+import type { syncConfiguration } from '../lib/sync';
+
 type Data = {entries:Entry[]; runs:Sync[]};
+type SyncConfig = ReturnType<typeof syncConfiguration>;
 type View = 'overview'|'integrations'|'resources'|Kind;
 type Filters = {scope:string; days:string; product:string; priority:string; status:string};
 const navigation: [View,string,LucideIcon][] = [
@@ -54,7 +57,7 @@ function resolveSnapshots(entries:Entry[]) {
   return {usable,conflicts};
 }
 
-export default function Workspace({initial}:{initial:Data}) {
+export default function Workspace({initial,syncConfig}:{initial:Data;syncConfig:SyncConfig}) {
   const [data,setData]=useState(initial);
   const [view,setView]=useState<View>('overview');
   const [filters,setFilters]=useState<Filters>({scope:'all',days:'7',product:'',priority:'',status:''});
@@ -115,11 +118,16 @@ export default function Workspace({initial}:{initial:Data}) {
       const response=await fetch('/api/store',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
       const payload=await response.json();
       if (!response.ok) throw new Error(payload.error||'The operation failed.');
-      setData(payload);setMessage(typeof payload.result==='number'?`${payload.result} source records updated.`:success);
+      setData(payload);
+      if (input.action==='test-connection') {
+        setMessage(`${input.source} connection verified. ${payload.result.records} records available.`);
+      } else {
+        setMessage(typeof payload.result==='number'?`${payload.result} source records updated.`:success);
+      }
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The operation failed.');
-      if (input.action==='import'||input.action==='retry') {
+      if (input.action==='import'||input.action==='retry'||input.action==='sync') {
         try {const response=await fetch('/api/store',{cache:'no-store'});if(response.ok)setData(await response.json());} catch {}
       }
       return false;
@@ -240,8 +248,11 @@ export default function Workspace({initial}:{initial:Data}) {
             <div className="table-scroll"><table className="records"><thead><tr><th>Title</th><th>Workspace</th><th>{kind==='performance'?'Report date':'Owner'}</th><th>{kind==='performance'?'Shop GMV':'Due date'}</th><th>Status</th><th>Source</th></tr></thead><tbody>{rows.map(e=><tr key={e.id}><td><button className="text-action record-name" onClick={()=>edit(e)}>{e.title}</button><small>{e.product||e.priority}</small></td><td><span className="brand-cell"><Brand id={e.brand}/>{name(e.brand)}</span></td><td>{kind==='performance'?(e.reportDate?shortDate(e.reportDate):'—'):(String(e.extra.assignee||e.owner)||'—')}</td><td>{kind==='performance'?amount(sum([e],'gmv')):e.dueDate?shortDate(e.dueDate):'—'}</td><td><span className={'pill '+(e.status==='Done'?'good':e.status==='Blocked'?'bad':'')}>{e.status}</span></td><td>{e.sourceUrl?<a className="source" href={e.sourceUrl} target="_blank" rel="noreferrer">{e.sourceName}<ArrowUpRight size={13}/></a>:e.sourceName}<small>{e.mode}{e.overridden?' · local override':''} · {time(e.asOf)}</small></td></tr>)}</tbody></table></div>}
         </div>}
 
-        {view==='integrations'&&<><div className="panel"><div className="panel-header"><div><h2>Data sources</h2><p>Use a dated, source-linked JSON batch to update local records.</p></div><button className="secondary compact" disabled={pending} onClick={reload}><RefreshCw size={15}/> Refresh history</button></div><div className="table-scroll"><table><thead><tr><th>Source</th><th>Coverage</th><th>Last successful import</th><th>State</th></tr></thead><tbody>{platforms.map(([source,label])=>{const last=data.runs.find(r=>r.source===source&&r.status==='Completed');return <tr key={source}><td><strong>{source}</strong></td><td>{label}</td><td>{last?time(last.finishedAt):'—'}</td><td><span className={'pill '+(last?'good':'')}>{last?'Manual import':'Awaiting data'}</span></td></tr>;})}</tbody></table></div></div>
-        <div className="panel history"><div className="panel-header"><div><h2>Sync history</h2><p>Completed and failed local import attempts</p></div></div>{data.runs.length?<div className="table-scroll"><table><thead><tr><th>Source</th><th>Time</th><th>Result</th><th>Records updated</th><th>Details</th></tr></thead><tbody>{data.runs.map(run=><tr key={run.id}><td>{run.source}</td><td>{time(run.startedAt)}</td><td><span className={'pill '+(run.status==='Completed'?'good':'bad')}>{run.status}</span></td><td>{run.count}</td><td>{run.error&&<>{run.error} <button className="text-action" disabled={pending} onClick={()=>mutate({action:'retry',id:run.id},'Import retried.')}>Retry</button></>}</td></tr>)}</tbody></table></div>:<div className="empty-state"><p>No imports have run.</p></div>}</div></>}
+        {view==='integrations'&&<IntegrationPanels
+          runs={data.runs} config={syncConfig} pending={pending} refresh={reload}
+          onProviderAction={(source,action)=>mutate({action,source},'')}
+          onRetry={id=>mutate({action:'retry',id},'Import retried.')}
+        />}
 
         {view==='resources'&&<div className="resource-grid">{resources.map(([label,url])=><a className="panel resource" key={label} href={url} target="_blank" rel="noreferrer"><span className="empty-icon"><BookOpen size={19}/></span><strong>{label}</strong><ArrowUpRight size={17}/></a>)}<Specialists scope={filters.scope}/></div>}
         <footer className="footer"><span>TTS Ops Command Center</span><button className="text-action" onClick={()=>navigate('resources')}><CircleHelp size={14}/> Resources</button></footer>
@@ -278,6 +289,64 @@ function Chart({snapshots,start,today}:{snapshots:Entry[];start:string;today:str
     </div>
     <div className="chart-dates">{[...new Set([0,Math.floor((days-1)/4),Math.floor((days-1)/2),Math.floor((days-1)*3/4),days-1])].map(i=><span key={i}>{shortDate(shiftDate(start,i))}</span>)}</div>
   </div>;
+}
+
+function IntegrationPanels({runs,config,pending,refresh,onProviderAction,onRetry}:{
+  runs:Sync[];
+  config:SyncConfig;
+  pending:boolean;
+  refresh:()=>void;
+  onProviderAction:(source:keyof SyncConfig,action:'sync'|'test-connection')=>void;
+  onRetry:(id:string)=>void;
+}) {
+  return <>
+    <div className="panel">
+      <div className="panel-header">
+        <div><h2>Data sources</h2><p>Pull from configured providers or import a source-linked JSON batch.</p></div>
+        <button className="secondary compact" disabled={pending} onClick={refresh}><RefreshCw size={15}/> Refresh history</button>
+      </div>
+      <div className="table-scroll"><table>
+        <thead><tr><th>Source</th><th>Coverage</th><th>Last successful run</th><th>State</th><th>Actions</th></tr></thead>
+        <tbody>{platforms.map(([source,label])=>{
+          const supported=source==='Cruva'||source==='Operations Hub';
+          const configured=supported&&config[source];
+          const last=runs.find(run=>run.source===source&&run.status==='Completed');
+          const providerRun=runs.find(run=>run.source===source&&run.method==='Sync');
+          let state=last?'Manual import':'Awaiting data';
+          let style=last?'good':'';
+          if (supported) {
+            state=configured?'Ready to test':'Not configured';
+            style='';
+            if (configured&&providerRun) {
+              state=providerRun.status==='Completed'?'Synced':'Sync failed';
+              style=providerRun.status==='Completed'?'good':'bad';
+            }
+          }
+          return <tr key={source}>
+            <td><strong>{source}</strong></td>
+            <td>{source==='Operations Hub'?'Google Sheets · Brand Rules':label}</td>
+            <td>{last?time(last.finishedAt):'—'}</td>
+            <td><span className={'pill '+style}>{state}</span></td>
+            <td>{supported&&<div className="provider-actions">
+              <button className="secondary compact" disabled={pending||!configured} onClick={()=>onProviderAction(source,'test-connection')}>Test connection</button>
+              <button className="secondary compact" disabled={pending||!configured} onClick={()=>onProviderAction(source,'sync')}>Sync now</button>
+            </div>}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+    </div>
+    <div className="panel history">
+      <div className="panel-header"><div><h2>Sync history</h2><p>Completed and failed provider syncs and local imports</p></div></div>
+      {runs.length?<div className="table-scroll"><table>
+        <thead><tr><th>Source</th><th>Method</th><th>Time</th><th>Result</th><th>Records updated</th><th>Details</th></tr></thead>
+        <tbody>{runs.map(run=><tr key={run.id}>
+          <td>{run.source}</td><td>{run.method==='Sync'?'Provider sync':'Import'}</td><td>{time(run.startedAt)}</td>
+          <td><span className={'pill '+(run.status==='Completed'?'good':'bad')}>{run.status}</span></td><td>{run.count}</td>
+          <td>{run.error}{run.error&&run.method==='Import'&&<> <button className="text-action" disabled={pending} onClick={()=>onRetry(run.id)}>Retry</button></>}</td>
+        </tr>)}</tbody>
+      </table></div>:<div className="empty-state"><p>No syncs or imports have run.</p></div>}
+    </div>
+  </>;
 }
 
 function OverviewList({title,items,icon:Icon,open,all}:{title:string;items:Entry[];icon:LucideIcon;open:(e:Entry)=>void;all:()=>void}) {

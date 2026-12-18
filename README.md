@@ -51,3 +51,34 @@ Import all subsequent versions with the same source name and stable ID. An older
 Quit the server and any import process before backing up or restoring the database. Keep a private copy of the entire data directory, including SQLite WAL and SHM files if still present, or take a live snapshot with SQLite’s backup command. Restore to a new path and point `TTS_OPS_DB` at it to verify the copy before replacing the working database. SQLite paths are relative to the checkout unless an absolute path is supplied. Schema setup currently creates version 1 on open.
 
 See [Architecture](ARCHITECTURE.md), [Integration audit](INTEGRATIONS.md), [Data model](DATA_MODEL.md), [Automation plan](AUTOMATIONS.md), and [Implementation plan](IMPLEMENTATION_PLAN.md).
+
+## Read-only provider sync
+
+The Integrations page offers **Test connection** and **Sync now** for Cruva and
+the Operations Hub. Configure the credentials in the server environment using
+[.env.example](.env.example), then restart the server. Keep the secrets and
+credential file outside Git.
+
+- **Cruva.** Create an API key scoped to the Ritual shop and the read-only
+  `POST /shop/stats` route. Set the key and Ritual's Cruva shop ID. Each sync
+  reads the previous seven completed Eastern calendar days using Cruva's
+  native reporting-day buckets. In Performance, total ad spend and all videos
+  posted are retained separately from GMV Max spend and affiliate videos.
+- **Operations Hub.** Enable the Google Sheets API for a dedicated service
+  account and give its email Viewer access to the Operations Hub workbook. Point
+  the app at the private service-account JSON file. The app requests a
+  Sheets read-only token and reads only the **Brand Rules** tab. The tab's
+  review date and target basis are retained without assigning a target month.
+
+The CLI uses the same sync flow. Pass the same environment and SQLite path the
+app uses when running it from a local scheduler.
+
+```sh
+npm run sync -- Cruva
+npm run sync -- "Operations Hub"
+```
+
+Provider sync uses the same local source history and override rules as manual
+imports. Returning unchanged values leaves the existing records and their
+timestamps intact. Run attempts appear in **Sync history**. After fixing a
+provider error, use **Sync now** to fetch a fresh response.

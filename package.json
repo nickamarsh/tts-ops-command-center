@@ -11,7 +11,8 @@
     "start": "next start --hostname 127.0.0.1",
     "check": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
-    "import": "node --disable-warning=ExperimentalWarning scripts/import.ts"
+    "import": "node --disable-warning=ExperimentalWarning scripts/import.ts",
+    "sync": "node --disable-warning=ExperimentalWarning scripts/sync.ts"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
