@@ -12,6 +12,8 @@ The first release uses Next.js App Router, TypeScript, plain CSS, and Node 24 SQ
 | `lib/model.ts` | Record types, workspace keys, form fields, Eastern reporting-date helpers |
 | `scripts/import.ts` | Local job or manual intake of authorized source-linked exports |
 
+The task tracker in `tracker/` is a separate runtime: a dependency-free Node HTTP server (`tracker/server.ts`), its own SQLite file through `tracker/db.ts`, and a static dashboard in `tracker/public`. It shares only the Eastern-date helpers in `lib/model.ts`. Writes need a local bearer token, and the server answers only to loopback host names. See [tracker/README.md](tracker/README.md).
+
 Connector calls live outside the app runtime. A Codex operator can validate permission and metric definitions, then supply structured records. A future provider adapter can return the same input contract. The SQLite transaction layer is the migration boundary for PostgreSQL.
 
 ## Security and permissions

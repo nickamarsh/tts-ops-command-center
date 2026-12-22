@@ -15,6 +15,10 @@ Open [the local Command Center](http://127.0.0.1:3000). For a production build o
 
 The first run creates `data/command-center.sqlite` and initializes six workspace names. Operational records are entered or imported on each machine. The local data directory and environment files are ignored by Git. Start from [.env.example](.env.example) for optional configuration. The CLI reads variables from its environment.
 
+## Task tracker
+
+A separate, lightweight daily task and initiative dashboard with a REST API for scheduled scripts lives in [tracker/](tracker/README.md). Start it with `npm run tracker` and open [http://127.0.0.1:4300](http://127.0.0.1:4300). It keeps its own database (`data/tracker.sqlite`) and does not touch the workspace data below.
+
 ## Use the workspace
 
 - Filter the portfolio by workspace and reporting date. Open brand workspaces from the sidebar or the portfolio list.
